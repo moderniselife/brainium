@@ -2,7 +2,8 @@
 //
 // Kinds of brain, each addressed by name in refs like "name:path/in/brain.md":
 //   personal — the repo that follows you (config.personalBrain)
-//   project  — docs/brainium/ inside a repo, found by walking up from a path
+//   project  — docs/brainium/ inside a repo, found by walking up from a path (or where the repo's
+//              .brainium.json "project" or docs/brainium/MOVED says it went)
 //   <name>   — any other brain you've added (config.brains), e.g. one per
 //              team, Prism group, profile or project
 //
@@ -36,13 +37,60 @@ export const RESERVED_BRAIN_NAMES = new Set(["personal", "project", "all", "ever
 export const BRAIN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const AUTO = Symbol("auto brain");
 
-/** Walk up from `start` to the nearest docs/brainium directory. */
-export function findProjectBrain(start) {
+/** The nearest .brainium.json at or above `start`: { dir, config } or null (a broken file reads as {}). */
+function repoConfig(start) {
   if (!start) return null;
   let dir = resolve(start);
   for (;;) {
+    const f = join(dir, ".brainium.json");
+    if (existsSync(f)) {
+      try {
+        return { dir, config: JSON.parse(readFileSync(f, "utf8")) || {} };
+      } catch {
+        return { dir, config: {} };
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/** A folder inside `root` named by a relative path from a repo's own files; null if it escapes or doesn't exist. */
+function insideRepo(root, rel) {
+  if (typeof rel !== "string" || !rel.trim()) return null;
+  const target = resolve(root, rel.trim());
+  if (target !== root && !target.startsWith(root + sep)) return null;
+  return isDir(target) ? target : null;
+}
+
+/**
+ * Walk up from `start` to the project brain. A repo whose brain lives somewhere else says so in either of two ways,
+ * and Brainium follows it instead of writing into the old docs/brainium/:
+ *   - .brainium.json { "project": "brain/notes" }: the project brain's folder, relative to the repo;
+ *   - docs/brainium/MOVED: one line, the new folder relative to the repo (left behind when the brain moved).
+ * Otherwise the nearest docs/brainium/.
+ */
+export function findProjectBrain(start) {
+  if (!start) return null;
+  const rc = repoConfig(start);
+  if (rc && rc.config.project !== undefined) {
+    const to = insideRepo(rc.dir, rc.config.project);
+    if (to) return to;
+  }
+  let dir = resolve(start);
+  for (;;) {
     const candidate = join(dir, "docs", "brainium");
-    if (existsSync(candidate) && statSync(candidate).isDirectory()) return candidate;
+    if (isDir(candidate)) {
+      const moved = join(candidate, "MOVED");
+      if (existsSync(moved)) {
+        const line = readFileSync(moved, "utf8").split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+        const to = insideRepo(dir, line);
+        // moved but the new folder isn't there (submodule not checked out): no project brain, rather than the old one
+        return to;
+      }
+      return candidate;
+    }
     const parent = dirname(dir);
     if (parent === dir) return null;
     dir = parent;
@@ -55,22 +103,9 @@ export function findProjectBrain(start) {
  * named brain (a team or company brain) instead of its docs/brainium/.
  */
 export function findRepoBrain(start) {
-  if (!start) return null;
-  let dir = resolve(start);
-  for (;;) {
-    const f = join(dir, ".brainium.json");
-    if (existsSync(f)) {
-      try {
-        const name = JSON.parse(readFileSync(f, "utf8")).brain;
-        return typeof name === "string" && BRAIN_NAME.test(name) ? name : null;
-      } catch {
-        return null;
-      }
-    }
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+  const rc = repoConfig(start);
+  const name = rc && rc.config.brain;
+  return typeof name === "string" && BRAIN_NAME.test(name) ? name : null;
 }
 
 const isDir = (p) => {
@@ -107,7 +142,7 @@ export function defaultBrainName(config, env = process.env) {
 }
 
 function missingBrain(name) {
-  if (name === "project") return new Error("No project brain here (no docs/brainium/ above this folder). Pass `project`, or install Brainium in the repo.");
+  if (name === "project") return new Error("No project brain here (no docs/brainium/ above this folder, or the folder its MOVED file or .brainium.json names isn't there). Pass `project`, or install Brainium in the repo.");
   if (name === "personal") return new Error("No personal brain yet. Run `brainium init-personal`.");
   return new Error(`No brain called "${name}". Add it with \`brainium brain add ${name} DIR\` (see \`brainium brains\`).`);
 }

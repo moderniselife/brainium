@@ -11,7 +11,7 @@ description: >-
 
 Your memory lives in brains — use them, and never wait to be asked:
 
-- **Project brain** — `docs/brainium/` in the current repo (if present): code, tickets, incidents, decisions for *this* project.
+- **Project brain** — the current repo's brain (if present): code, tickets, incidents, decisions for *this* project. It's `docs/brainium/` unless the repo moved it (its `.brainium.json` `"project"`, or a `docs/brainium/MOVED` file); `brain_info` shows the folder. Write through the tools, not into `docs/brainium/` by path.
 - **This profile's brain** — `{{BRAIN}}` (Brainium calls use it when you don't name one). A team brain has `shared/` (what every agent knows) and `agents/<name>/` (each agent's own notes and supporting docs), plus `routines/`.
 - **Personal brain** — `{{PERSONAL_BRAIN}}`: the user's preferences, agent cards, cross-project learnings, and sessions with no repo. It follows the user across apps and accounts.
 

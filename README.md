@@ -31,6 +31,7 @@ Portable **git-backed agent memory**: session logs, failures, learnings, and pro
 | **Health** | `brainium lint` / `brain_lint` and a weekly routine → `shared/health.md`: unsigned notes, missing fields, broken links, stale records, factories without a production prompt or evals |
 | **Factories** | Shared agents (`kind: factory`) with versioned `prompts/` and `evals/` |
 | **Repo → brain** | `.brainium.json` (`{ "brain": "NAME" }`) at a repo root sends "auto" writes to that brain |
+| **Moved project brain** | A repo whose project brain no longer lives in `docs/brainium/` says where it went: `.brainium.json` `{ "project": "brain/notes" }`, or a `docs/brainium/MOVED` file holding the new folder. Agents then write there, never into the old folder (and if the new folder isn't checked out, there is no project brain rather than the old one) |
 
 See [docs/CONTEXT-SYSTEM.md](./docs/CONTEXT-SYSTEM.md) for how these fit together.
 

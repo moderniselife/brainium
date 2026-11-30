@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, mkdirSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { sandbox, put, useEnv, fake } from "./helpers.mjs";
@@ -109,3 +109,36 @@ test("commits work when the brain is reached through a symlink (macOS /var → /
     assert.match(execFileSync("git", ["log", "--oneline"], { cwd: realDir, encoding: "utf8" }), /Via symlink/);
   } finally { restore(); }
 });
+
+test("a moved project brain is followed: docs/brainium/MOVED and .brainium.json \"project\"", () => {
+  const { root, config, restore } = setup();
+  try {
+    const repo = join(root, "moved");
+    mkdirSync(join(repo, "docs", "brainium", "sessions"), { recursive: true });
+    mkdirSync(join(repo, "brain", "notes", "sessions"), { recursive: true });
+    mkdirSync(join(repo, "src"), { recursive: true });
+    // the old folder is still there, with a MOVED note: the new folder wins
+    put(join(repo, "docs", "brainium", "MOVED"), "# the brain is in the brain submodule now\nbrain/notes\n");
+    assert.equal(findProjectBrain(join(repo, "src")), join(repo, "brain", "notes"));
+    const r = logEntry(brainRoots(config, join(repo, "src")), config, { kind: "session", title: "after the move", body: "x" });
+    assert.match(r.path, /^project:sessions\//);
+    assert.ok(existsSync(join(repo, "brain", "notes", "sessions")));
+    assert.equal(listDir(join(repo, "docs", "brainium", "sessions")).length, 0);
+    // moved somewhere that isn't checked out: no project brain, never the old folder
+    put(join(repo, "docs", "brainium", "MOVED"), "missing/folder\n");
+    assert.equal(findProjectBrain(join(repo, "src")), null);
+    // a MOVED path can't leave the repo
+    put(join(repo, "docs", "brainium", "MOVED"), "../../outside\n");
+    assert.equal(findProjectBrain(join(repo, "src")), null);
+    // .brainium.json "project" names it directly, ahead of docs/brainium/
+    put(join(repo, ".brainium.json"), JSON.stringify({ project: "brain/notes" }));
+    assert.equal(findProjectBrain(join(repo, "src")), join(repo, "brain", "notes"));
+    // and its "brain" key still works beside it
+    put(join(repo, ".brainium.json"), JSON.stringify({ project: "brain/notes", brain: "team" }));
+    assert.equal(findProjectBrain(join(repo, "src")), join(repo, "brain", "notes"));
+  } finally { restore(); }
+});
+
+function listDir(dir) {
+  return readdirSync(dir);
+}
