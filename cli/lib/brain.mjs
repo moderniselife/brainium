@@ -36,6 +36,7 @@ export const KINDS = {
 export const RESERVED_BRAIN_NAMES = new Set(["personal", "project", "all", "everyone", "auto", "shared"]);
 export const BRAIN_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const AUTO = Symbol("auto brain");
+const MISSING = Symbol("named brain not found");
 
 /** The nearest .brainium.json at or above `start`: { dir, config } or null (a broken file reads as {}). */
 function repoConfig(start) {
@@ -132,8 +133,37 @@ export function brainRoots(config, projectHint) {
   // A repo's .brainium.json can name the brain "auto" means here. Kept off the
   // enumerable keys so listings and searches see only real brains.
   const repoBrain = findRepoBrain(projectHint);
+  if (repoBrain && !roots[repoBrain]) {
+    // Named but not registered on this computer: found in the repo itself when it says where (or keeps it in one of
+    // the checkouts it lists), so a fresh machine writes to the team's brain, not the old docs/brainium/.
+    const here = repoBrainFolder(projectHint, repoBrain);
+    if (here) roots[repoBrain] = here;
+  }
   if (repoBrain && roots[repoBrain]) Object.defineProperty(roots, AUTO, { value: repoBrain, enumerable: false });
+  else if (repoBrain) Object.defineProperty(roots, MISSING, { value: repoBrain, enumerable: false });
   return roots;
+}
+
+/**
+ * The folder of the brain a repo names, from the repo: its .brainium.json "path" (relative to it), else a checkout it
+ * lists under "update" that is called after the brain or "brain". Null when none of those is there (a submodule not
+ * checked out yet, say).
+ */
+export function repoBrainFolder(start, name) {
+  const rc = repoConfig(start);
+  if (!rc) return null;
+  const tries = [];
+  if (typeof rc.config.path === "string") tries.push(rc.config.path);
+  for (const u of Array.isArray(rc.config.update) ? rc.config.update : []) {
+    if (typeof u !== "string") continue;
+    const base = u.replace(/\/+$/, "").split("/").pop();
+    if (base === name || base === "brain") tries.push(u);
+  }
+  for (const t of tries) {
+    const dir = insideRepo(rc.dir, t);
+    if (dir && dir !== rc.dir) return dir;
+  }
+  return null;
 }
 
 /** The brain used when a call doesn't name one: $BRAINIUM_BRAIN, the configured default, else personal. */
@@ -158,6 +188,12 @@ export function pickBrain(roots, brain = "auto", defaultBrain = "personal") {
     return brain;
   }
   if (roots[AUTO] && roots[roots[AUTO]]) return roots[AUTO];
+  // the repo names a brain that isn't here: never fall back to docs/brainium/ or personal for its notes
+  if (roots[MISSING])
+    throw new Error(
+      `This repo sends its notes to the "${roots[MISSING]}" brain (its .brainium.json), which isn't set up on this computer. ` +
+        `If it's a submodule, check it out (\`git submodule update --init\`); otherwise register it: \`brainium brain add ${roots[MISSING]} <folder>\`. Or pass brain: "project" to write in this repo's own brain.`,
+    );
   for (const name of ["project", defaultBrain, "personal"]) if (roots[name]) return name;
   throw new Error("No brain found. Run `brainium init-personal`, or install Brainium in this repo.");
 }

@@ -142,3 +142,29 @@ test("a moved project brain is followed: docs/brainium/MOVED and .brainium.json 
 function listDir(dir) {
   return readdirSync(dir);
 }
+
+test("a brain the repo names but this computer hasn't registered is found in the repo, or refused, never the old folder", () => {
+  const { root, config, restore } = setup();
+  try {
+    const repo = join(root, "team-repo");
+    mkdirSync(join(repo, "docs", "brainium", "sessions"), { recursive: true });
+    mkdirSync(join(repo, "brain", "shared"), { recursive: true });
+    mkdirSync(join(repo, "src"), { recursive: true });
+    put(join(repo, ".brainium.json"), JSON.stringify({ brain: "team", update: [".", "brain"] }));
+    // found through the checkout it lists: auto writes go there
+    const roots = brainRoots(config, join(repo, "src"));
+    assert.equal(roots.team, join(repo, "brain"));
+    const r = logEntry(roots, config, { kind: "session", title: "after", body: "x" });
+    assert.match(r.path, /^team:/);
+    assert.equal(listDir(join(repo, "docs", "brainium", "sessions")).length, 0);
+    // a "path" key names it directly
+    put(join(repo, ".brainium.json"), JSON.stringify({ brain: "team", path: "brain" }));
+    assert.equal(brainRoots(config, join(repo, "src")).team, join(repo, "brain"));
+    // not there (a submodule not checked out): auto writes are refused with what to do, not sent to docs/brainium
+    put(join(repo, ".brainium.json"), JSON.stringify({ brain: "team", update: ["vendor/brain"] }));
+    const missing = brainRoots(config, join(repo, "src"));
+    assert.throws(() => logEntry(missing, config, { kind: "session", title: "x", body: "x" }), /isn't set up on this computer/);
+    // naming the project brain still works
+    assert.match(logEntry(missing, config, { kind: "session", title: "x", body: "x", brain: "project" }).path, /^project:/);
+  } finally { restore(); }
+});
