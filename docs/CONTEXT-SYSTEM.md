@@ -140,7 +140,7 @@ A repo can name the brain its "auto" writes go to, instead of its own `docs/brai
 { "brain": "my-team" }
 ```
 
-The project brain is still there by name (`brain: "project"`). An unregistered name is ignored.
+The project brain is still there by name (`brain: "project"`). When this computer hasn't registered the name, the brain is found in the repo itself: its `"path"` (relative to `.brainium.json`), or a checkout it lists under `"update"` called after the brain or `brain`. If it isn't there either (a submodule not checked out), "auto" writes are refused with what to do, rather than going to `docs/brainium/`.
 
 ## Syncing other tools in
 

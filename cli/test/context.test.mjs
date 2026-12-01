@@ -149,8 +149,11 @@ test("a repo's .brainium.json sends auto writes to the brain it names", () => {
     const r = logEntry(roots, config(), { kind: "learning", title: "Goes to the team", body: "x", agent: "ops" });
     assert.match(r.path, /^mojo:agents\/ops\/learnings\//);
     assert.match(readFileSync(join(mojo, r.path.replace("mojo:", "")), "utf8"), /_agent: ops_/, "notes name their agent even in its own folder");
+    // a name this computer doesn't have, and the repo doesn't hold: refused, not quietly sent to docs/brainium/
+    // (1 Dec: a team's agents kept writing into the old folder on a machine without the team brain registered)
     writeFileSync(join(repo, ".brainium.json"), JSON.stringify({ brain: "not-registered" }));
-    assert.equal(pickBrain(brainRoots(config(), join(repo, "src")), "auto"), "project");
+    assert.throws(() => pickBrain(brainRoots(config(), join(repo, "src")), "auto"), /isn't set up on this computer/);
+    assert.equal(pickBrain(brainRoots(config(), join(repo, "src")), "project"), "project");
   } finally { restore(); }
 });
 
